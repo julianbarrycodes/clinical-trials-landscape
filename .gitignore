@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.streamlit/secrets.toml
+trials.db.new
+.DS_Store

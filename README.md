@@ -18,16 +18,19 @@ Pharma strategy, R&D and data teams regularly need a quick view of the clinical 
 
 ## What it does
 
-| Step | Script | What happens |
-|------|--------|--------------|
-| 1. Fetch | `fetch_more_trials.py` | Pulls trials for several conditions (diabetes, obesity, Alzheimer's, breast cancer) from the ClinicalTrials.gov API v2, following pagination. |
-| 2. Clean & check | `clean_and_check.py` | Checks completeness, uniqueness, validity and consistency; normalises phases and sponsor types; parses mixed date formats; flags outliers. Outputs a data quality report. |
-| 3. Store | `store_in_sqlite.py` | Loads the cleaned data into a small SQLite database with a trials table, a trial-to-condition link table and the data quality report. |
-| 4. Visualise | `app.py` | Streamlit dashboard with filters (condition, phase, sponsor type, start year), KPIs, trends, top sponsors, the data quality report and a downloadable data table. |
+| Step | Where | What happens |
+|------|-------|--------------|
+| 1. Fetch | `update_data.py` | Pulls every trial matching diabetes, obesity, Alzheimer's or breast cancer from the ClinicalTrials.gov API v2, following pagination and checking the total. |
+| 2. Clean & check | `update_data.py` | Normalises phases and sponsor types, parses mixed date formats, and separates phases that are missing from those that don't apply. Produces a data quality report. |
+| 3. Store | `update_data.py` | Builds a small SQLite database: a trials table, a trial-to-condition link table, the quality report and the update date. |
+| 4. Visualise | `app.py` | Streamlit dashboard with filters, KPIs, trends, top sponsors, the data quality report and a downloadable table. |
+| 5. Ask | `ask.py` | Turns a question in plain English into a SQL query with Claude, runs it read-only and shows the answer with the query. |
+
+A GitHub Actions job (`.github/workflows/update-data.yml`) rebuilds the data once a month. `fetch.ipynb` is the original notebook version of steps 1 to 3.
 
 ## Tech stack
 
-Python · pandas · requests · SQLite · Streamlit · Plotly
+Python · pandas · requests · SQLite · Streamlit · Plotly · Claude API · GitHub Actions
 
 ## Run it locally
 
@@ -38,12 +41,19 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-To rebuild the data from scratch, run the scripts in order: `fetch_more_trials.py` → `clean_and_check.py` → `store_in_sqlite.py`.
+To rebuild the data, run `python update_data.py`. To run the tests: `pip install pytest`, then `python -m pytest`.
+
+The "Ask the data" tab needs an API key in `.streamlit/secrets.toml` (never commit this file):
+
+```toml
+ANTHROPIC_API_KEY = "your-key"
+```
 
 ## Notes and limitations
 
 - Results reflect trials that match the API's condition search, so a trial can appear under more than one condition (handled via the link table).
-- Data is a snapshot from the date it was fetched, not live.
+- Data is refreshed monthly, not live. The app shows the date of the last update.
+- The SQL in "Ask the data" is written by AI and can be wrong, so the query is always shown.
 - Built with AI-assisted development; design decisions, data quality rules and testing by the author.
 
 ## Author
