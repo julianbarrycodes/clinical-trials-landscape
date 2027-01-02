@@ -13,6 +13,7 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
+import agent
 import ask
 
 st.set_page_config(page_title="Clinical Trials Landscape", layout="wide")
@@ -72,8 +73,8 @@ k2.metric("Recruiting", f"{(f.drop_duplicates('nct_id')['status'] == 'RECRUITING
 k3.metric("Industry-sponsored", f"{(f.drop_duplicates('nct_id')['sponsor_type'] == 'INDUSTRY').mean():.0%}")
 k4.metric("Median enrollment", f"{f.drop_duplicates('nct_id')['enrollment'].median():.0f}")
 
-tab_overview, tab_ask, tab_sponsors, tab_quality, tab_data = st.tabs(
-    ["Overview", "Ask the data", "Sponsors", "Data quality", "Data"]
+tab_overview, tab_ask, tab_report, tab_sponsors, tab_quality, tab_data = st.tabs(
+    ["Overview", "Ask the data", "AI report", "Sponsors", "Data quality", "Data"]
 )
 
 # ---------------- Overview ----------------
@@ -162,6 +163,44 @@ with tab_ask:
                     with st.expander("See the SQL query", expanded=True):
                         st.code(sql, language="sql")
 
+# ---------------- AI report ----------------
+MAX_REPORTS = 3  # per visitor session, to limit API cost
+
+with tab_report:
+    st.subheader("Landscape report")
+    st.caption("An AI agent chooses its own queries, reads the results and writes a short report. "
+               "It can make mistakes, so every query is listed below the report.")
+    if not get_api_key():
+        st.info("This feature needs an API key. Add ANTHROPIC_API_KEY to the Streamlit secrets.")
+    else:
+        topic_example = st.selectbox("Try an example", [""] + agent.EXAMPLES, key="report_example")
+        with st.form("report_form"):
+            topic = st.text_input("Topic", value=topic_example, max_chars=300)
+            start = st.form_submit_button("Write report")
+        if start and topic.strip():
+            if st.session_state.get("reports_used", 0) >= MAX_REPORTS:
+                st.warning("You have reached the report limit for this visit.")
+            else:
+                st.session_state["reports_used"] = st.session_state.get("reports_used", 0) + 1
+                st.session_state.pop("report", None)
+                try:
+                    import anthropic
+                    with st.status("The agent is working...", expanded=True) as box:
+                        report, steps = agent.write_report(
+                            topic.strip(), anthropic.Anthropic(api_key=get_api_key()),
+                            on_step=lambda s: box.write(("Fixing: " if s["failed"] else "") + s["purpose"]))
+                        box.update(label=f"Done in {len(steps)} queries", state="complete", expanded=False)
+                    st.session_state["report"] = (report, steps)
+                except Exception:
+                    st.error("The report didn't work this time. Please try again.")
+        if "report" in st.session_state:
+            report, steps = st.session_state["report"]
+            st.markdown(report)
+            with st.expander(f"See the {len(steps)} queries behind this report"):
+                for step in steps:
+                    st.markdown(f"**{step['purpose']}**" + (" (failed, then corrected)" if step["failed"] else ""))
+                    st.code(step["sql"], language="sql")
+                    
 # ---------------- Sponsors ----------------
 with tab_sponsors:
     top = (f.drop_duplicates("nct_id")
